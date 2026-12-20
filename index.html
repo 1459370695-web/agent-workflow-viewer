@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Workflow Viewer · 工作流回放</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script defer src="workflow.js"></script>
+<script defer src="demo.js"></script>
+<script defer src="viewer.js"></script>
+</head>
+<body>
+<header><div class="wrap top">
+<div class="brand">
+<svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="currentColor"/><g fill="none" stroke="#fff8ef" stroke-width="2.2"><path d="M11 12v12m0-6h8q6 0 6-6m-6 6q6 0 6 6"/><circle cx="11" cy="10" r="2.4"/><circle cx="11" cy="26" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="25" cy="26" r="2.4"/></g></svg>
+<span>Agent Workflow Viewer</span></div>
+<div class="actions">
+<button id="help">使用说明</button>
+<button id="reset">载入示例</button>
+<button id="open" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>导入 JSON</button>
+<input id="file" type="file" accept=".json,application/json" hidden>
+</div></div></header>
+<main class="wrap">
+<p id="notice" role="status" hidden></p>
+<div class="intro">
+<div class="headline"><div class="eyebrow"><span id="source"></span><span id="index"></span></div>
+<h1 id="title"></h1><p id="summary"></p></div>
+<label class="history">切换工作流<select id="history"></select></label>
+</div>
+<div id="stats"></div>
+<div class="workspace">
+<section class="panel">
+<div class="tabs" aria-label="工作流视图">
+<button data-view="time"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M8 12h12M4 18h6m4 0h4"/></svg>并行时间轴</button>
+<button data-view="graph"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="m9 11 6-4m-6 6 6 4"/></svg>协作关系图</button>
+<button data-view="log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11"/></svg>事件记录</button>
+</div>
+<div id="stage"></div>
+</section>
+<aside id="detail" class="panel" aria-label="所选记录详情" tabindex="-1"></aside>
+</div>
+<footer><span>仅在本页解析 · 刷新后清除导入内容</span><a href="examples/workflows.json" download="workflows.json">下载示例 JSON ↓</a></footer>
+</main>
+<dialog id="instructions">
+<div class="row"><h2>使用说明</h2><button id="close" aria-label="关闭">✕</button></div>
+<h3>从示例开始</h3>
+<p>下载<a href="examples/workflows.json" download="workflows.json">示例 JSON</a>，按 README 中的事件格式修改，选择「导入 JSON」。可在同一文件中放入多个工作流。所有时间都是相对开始时刻的整数毫秒。</p>
+<h3>读时间轴</h3>
+<p>缩进表示父子层级。点击色条、工作段编号或动作点查看起止、动作与结果。虚线只延伸到最后的段内事件。只有起止完整的子级工作段参与重叠统计，中断按中断时间截止，包含等待时间。根 Agent 不计入峰值。</p>
+<h3>读协作图</h3>
+<p>选择节点聚焦与它有关的事件，选择箭头或方向按钮查看传递内容。消息由发送方指向接收方，依赖由等待方指向所需结果的提供方。两者独立记录。节点多时可翻页。</p>
+<h3>本地数据</h3>
+<p>上限 2 MiB。页面不联网，不写入浏览器存储。导入失败会保留上一个工作流。请先去除不希望展示的敏感信息，尤其在共享屏幕和截图之前。</p>
+</dialog>
+</body>
+</html>

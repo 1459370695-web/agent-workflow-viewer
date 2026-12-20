@@ -6,7 +6,7 @@ const Workflow = (() => {
   const kinds = {
     start: ['agent', 'run', 'task'],
     action: ['run', 'text'],
-    finish: ['run', 'result'],
+    finish: ['run', 'result', 'returned'],
     abort: ['run', 'reason'],
     message: ['from', 'to', 'text', 'receivedAt'],
     depends: ['from', 'to', 'text', 'resolvedAt']
@@ -138,7 +138,9 @@ const Workflow = (() => {
           label(type === 'finish' ? e.result : e.reason, pos + ' 结束说明')
           r.end = e.at
           r.outcome = type
-          if (a.parent && type === 'finish') {
+          if (own(e, 'returned')) check(typeof e.returned === 'boolean', pos + ' returned 需要布尔值')
+          r.returned = e.returned
+          if (a.parent && type === 'finish' && e.returned !== false) {
             links.push({ ...e, from: a.id, to: a.parent, text: e.result })
           }
         }

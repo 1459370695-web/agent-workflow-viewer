@@ -18,6 +18,7 @@
 <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="currentColor"/><g fill="none" stroke="#fff8ef" stroke-width="2.2"><path d="M11 12v12m0-6h8q6 0 6-6m-6 6q6 0 6 6"/><circle cx="11" cy="10" r="2.4"/><circle cx="11" cy="26" r="2.4"/><circle cx="25" cy="10" r="2.4"/><circle cx="25" cy="26" r="2.4"/></g></svg>
 <span>Agent Workflow Viewer</span></div>
 <div class="actions">
+<button id="live" hidden>返回 Codex</button>
 <button id="help">使用说明</button>
 <button id="reset">载入示例</button>
 <button id="open" class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>导入 JSON</button>
@@ -25,10 +26,21 @@
 </div></div></header>
 <main class="wrap">
 <p id="notice" role="status" hidden></p>
+<section id="codex" hidden aria-label="Codex 本机数据">
+<div class="control">
+<div class="pulse"><b>Codex · 本机只读</b><small id="sync" role="status">正在发现会话…</small></div>
+<label>项目<select id="project"></select></label>
+<label>主会话 · 最近更新<select id="session"></select></label>
+<button id="refresh">立即刷新</button>
+</div>
+<p id="coverage"></p>
+</section>
+<div id="empty" hidden></div>
+<div id="content">
 <div class="intro">
 <div class="headline"><div class="eyebrow"><span id="source"></span><span id="index"></span></div>
 <h1 id="title"></h1><p id="summary"></p></div>
-<label class="history">切换工作流<select id="history"></select></label>
+<label class="history"><span id="historyName">切换工作流</span><select id="history"></select></label>
 </div>
 <div id="stats"></div>
 <div class="workspace">
@@ -42,10 +54,14 @@
 </section>
 <aside id="detail" class="panel" aria-label="所选记录详情" tabindex="-1"></aside>
 </div>
+</div>
 <footer><span>仅在本页解析 · 刷新后清除导入内容</span><a href="examples/workflows.json" download="workflows.json">下载示例 JSON ↓</a></footer>
 </main>
 <dialog id="instructions">
 <div class="row"><h2>使用说明</h2><button id="close" aria-label="关闭">✕</button></div>
+<h3>接入本机 Codex</h3>
+<p>在解压目录运行 <code>npm run codex</code>（Node.js 24+）。选择项目与主会话，按更新时间和短编号辨认。默认跟随最新轮次，选中历史轮次即固定，选择「跟随最新」可恢复。可见页面每 5 秒读取本机服务，示例或导入期间暂停。</p>
+<p>只显示索引能确认的关系。没有工作段可能是未参与，也可能缺少日志或父轮次证据。主题按关键词归类，图上交回代表父级收到完成通知，不表示验收成功。项目名和角色名可能涉及隐私，请谨慎分享。</p>
 <h3>从示例开始</h3>
 <p>下载<a href="examples/workflows.json" download="workflows.json">示例 JSON</a>，按 README 中的事件格式修改，选择「导入 JSON」。可在同一文件中放入多个工作流。所有时间都是相对开始时刻的整数毫秒。</p>
 <h3>读时间轴</h3>
@@ -53,7 +69,7 @@
 <h3>读协作图</h3>
 <p>选择节点聚焦与它有关的事件，选择箭头或方向按钮查看传递内容。消息由发送方指向接收方，依赖由等待方指向所需结果的提供方。两者独立记录。节点多时可翻页。</p>
 <h3>本地数据</h3>
-<p>上限 2 MiB。页面不联网，不写入浏览器存储。导入失败会保留上一个工作流。请先去除不希望展示的敏感信息，尤其在共享屏幕和截图之前。</p>
+<p>上限 2 MiB。静态模式不联网，不写入浏览器存储。导入失败会保留上一个工作流。请先去除不希望展示的敏感信息，尤其在共享屏幕和截图之前。</p>
 </dialog>
 </body>
 </html>

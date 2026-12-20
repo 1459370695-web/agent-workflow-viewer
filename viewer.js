@@ -45,11 +45,13 @@
   const time = ms => html`<time>${clock(ms, true)}</time>`
   const eventText = e => e.text || e.task || e.result || e.reason
   const roleName = e => (e.agent === flow.root && e.type === 'start') ? '启动'
-    : (e.agent === flow.root && e.type === 'finish') ? '结束' : listNames[e.type]
+    : ((e.agent === flow.root || e.returned === false) && e.type === 'finish') ? '结束' : listNames[e.type]
   const status = r => r.end == null ? '未见结束' : r.outcome === 'abort' ? '已中断' :
-    r.agent === flow.root ? '已结束' : '已交回'
+    r.agent === flow.root ? '已结束' : r.returned === false ? '结束 · 交回待核' : '已交回'
 
   function load(data, isDemo) {
+    mode(false)
+    byId('history').signature=null
     workflows = data
     saved = new Map()
     byId('source').textContent = isDemo ? '合成示例' : '本地文件'
@@ -57,17 +59,17 @@
     mount(byId('history'), html`${data.map((w, i) => html`<option value="${w.id}">${pad(i+1)}　${w.title}</option>`)}`)
     switchFlow(data[0].id)
   }
-  function switchFlow(id) {
+  function switchFlow(id,keep=false) {
     flow = one(workflows, id)
     const first = [...flow.runs.values()].find(r => r.agent !== flow.root) || [...flow.runs.values()][0]
     if (!saved.has(id)) saved.set(id, {
       view: 'time', run: first?.run, focus: first?.agent || flow.root, page: 0, pair: null, kind: 'all', position: -1
     })
     ui = saved.get(id)
-    byId('stage').replaceChildren()
-    byId('history').value = id
+    if (!keep) byId('stage').replaceChildren()
+    byId('history').value = live ? pinned : id
     byId('title').textContent = flow.title
-    byId('index').textContent = '工作流 ' + pad(workflows.indexOf(flow)+1) + ' / ' + pad(workflows.length)
+    byId('index').textContent = (live?'主轮次 ':'工作流 ') + pad(workflows.indexOf(flow)+1) + ' / ' + pad(workflows.length)
     byId('summary').textContent = flow.summary || ''
     const completed = [...flow.runs.values()].filter(r => r.outcome === 'finish').length
     const metrics = [
@@ -165,6 +167,7 @@
     const links = relevant()
     const neighbours = [...new Set(links.map(e => e.to===ui.focus?e.from:e.to))]
     const pages = Math.max(1, Math.ceil(neighbours.length/6))
+    ui.page=Math.min(ui.page,pages-1)
     const page = neighbours.slice(ui.page*6, ui.page*6+6)
     const points = new Map([[ui.focus,[w/2,h/2]]])
     const slots = [0, 3, 1, 4, 5, 2]
@@ -344,7 +347,10 @@
       byId('member').focus({preventScroll:true})
     }
   })
-  byId('history').onchange=e=>switchFlow(e.target.value)
+  byId('history').onchange=e=>{
+    if (live) {pinned=e.target.value;bookmark()}
+    switchFlow(e.target.value||workflows[0].id)
+  }
   byId('help').onclick=()=>byId('instructions').showModal()
   byId('close').onclick=()=>byId('instructions').close()
   byId('open').onclick=()=>byId('file').click()
@@ -378,6 +384,169 @@
     notice('')
   }
   byId('reset').onclick=reset
-  matchMedia('(max-width: 620px)').addEventListener('change',()=>render())
-  reset()
+  matchMedia('(max-width: 620px)').addEventListener('change',()=>{if(ui)render()})
+  const local=document.body.hasAttribute('data-codex')
+  let live=false, project='', session='', pinned='', current='', revision='', pending, epoch=0
+  const projectEl=byId('project'), sessionEl=byId('session'), historyEl=byId('history')
+  function mode(on) {
+    live=on
+    epoch++
+    pending?.abort()
+    pending=null
+    byId('live').hidden=!local || on
+    byId('codex').hidden=!on
+    byId('historyName').textContent=on?'主轮次':'切换工作流'
+    byId('content').hidden=on
+    byId('empty').hidden=true
+    if (on) {
+      revision=''
+      generation++
+      byId('reset').disabled=false
+      notice('')
+      refresh()
+    }
+  }
+  function options(el, pairs, value) {
+    const signature=JSON.stringify(pairs)
+    if (signature!==el.signature) {
+      el.replaceChildren(...pairs.map(([id,text])=>new Option(text,id)))
+      el.signature=signature
+    }
+    el.value=value
+  }
+  function describe(s) {
+    const date=s.modified ? new Date(s.modified).toLocaleString('sv-SE') : '时间未知'
+    return date+' · '+s.id.slice(0,6)+' · '+s.children+' 直属'+(s.archived?' · 已归档':'')
+  }
+  function vacant(text) {
+    byId('content').hidden=true
+    byId('empty').hidden=false
+    byId('empty').textContent=text
+    revision=''
+  }
+  function bookmark() {
+    const hash='#codex-'+session+(pinned?'/'+pinned:'')
+    if (location.hash!==hash) history.replaceState(null,'',hash)
+  }
+  function display(data) {
+    const next=JSON.stringify(data.payload)
+    if (!data.payload.workflows.length) {
+      vacant('未发现可展示的主轮次。已识别成员　'+data.agents.map(a=>a.name+'（'+a.role+'）').join('、'))
+      return
+    }
+    if (revision===next && current===session) return
+    const updated=Workflow.parse(next)
+    const old=current===session && revision ? flow : null
+    if (current!==session) saved=new Map()
+    workflows=updated
+    current=session
+    byId('empty').hidden=true
+    byId('content').hidden=false
+    byId('source').textContent='Codex · 本机记录'
+    if (pinned && !one(updated,pinned)) {
+      vacant('固定轮次不在本次读取范围内。')
+      const follow=document.createElement('button')
+      follow.textContent='转到最新轮次 ↗'
+      follow.onclick=()=>{pinned='';refresh(true)}
+      byId('empty').append('　',follow)
+      return
+    }
+    const target=pinned || updated[0].id
+    const previous=saved.get(target)
+    const active=one(updated,target)
+    if (previous && (!active.agents.has(previous.focus) || !active.runs.has(previous.run) ||
+      previous.pair?.some(id=>!active.agents.has(id)))) saved.delete(target)
+    if (!saved.has(target)) saved.set(target,{view:old?ui.view:'time',run:active.runs.keys().next().value,
+      focus:active.root,page:0,pair:null,kind:'all',position:-1})
+    for (const id of saved.keys()) if (!one(updated,id)) saved.delete(id)
+    options(historyEl,[['','跟随最新 · '+updated[0].title],...updated.map(w=>[w.id,w.title+' · '+w.id.slice(0,6)])],pinned)
+    const scroll=byId('detail').querySelector('.eventList')?.scrollTop
+    const family=byId('detail').querySelector('.family')?.open
+    switchFlow(target,old?.id===target)
+    if (old?.id===target) {
+      const list=byId('detail').querySelector('.eventList')
+      if (list && scroll!=null) list.scrollTop=scroll
+      const relatives=byId('detail').querySelector('.family')
+      if (relatives && family) relatives.open=true
+    }
+    revision=next
+  }
+  async function refresh(force=false) {
+    if (!live || (pending && !force)) return
+    pending?.abort()
+    const request=pending=new AbortController()
+    const serial=++epoch
+    const expired=()=>serial!==epoch || !live
+    const timeout=setTimeout(()=>request.abort(),10000)
+    const read=async path=>{
+      const res=await fetch('/api/'+path,{headers:{'X-Viewer':'codex'},mode:'same-origin',cache:'no-store',signal:request.signal})
+      if (!res.ok) throw Error('read')
+      return res.json()
+    }
+    const sync=byId('sync')
+    try {
+      const index=await read('catalog')
+      if (expired()) return
+      const projects=index.projects
+      let owner=projects.find(p=>p.sessions.some(s=>s.id===session)) || one(projects,project)
+      if (!owner && (project || session)) {
+        options(projectEl,[['','重新选择项目'],...projects.map(p=>[p.id,p.name+' · '+p.id.slice(0,5)])],'')
+        options(sessionEl,[],'')
+        vacant('所选会话不在当前索引中，正在重试。')
+        throw Error('gone')
+      }
+      if (!owner) owner=projects.find(p=>p.sessions.some(s=>s.children && !s.archived)) || projects[0]
+      project=owner?.id || ''
+      options(projectEl,projects.map(p=>[p.id,p.name+' · '+p.id.slice(0,5)+'（'+p.sessions.length+'）']),project)
+      if (session && !one(owner?.sessions||[],session)) {
+        options(sessionEl,[['','重新选择会话'],...owner.sessions.map(s=>[s.id,describe(s)])],'')
+        vacant('所选会话暂时不在索引中，正在重试。')
+        throw Error('gone')
+      }
+      session=(one(owner?.sessions||[],session)||owner?.sessions.find(s=>s.children&&!s.archived)||owner?.sessions[0])?.id || ''
+      options(sessionEl,(owner?.sessions||[]).map(s=>[s.id,describe(s)]),session)
+      let warnings=index.warnings
+      if (!session) vacant('没有发现本机主会话。请检查 CODEX_HOME 和本地记录，页面将自动重试。')
+      else {
+        const data=await read('session/'+session)
+        if (expired()) return
+        display(data)
+        bookmark()
+        warnings=warnings.concat(data.warnings)
+      }
+      byId('coverage').textContent=warnings.join(' · ')
+      sync.textContent=new Date().toLocaleTimeString('zh-CN',{hour12:false})+' 更新 · 5 秒刷新'
+      sync.parentElement.classList.remove('offline')
+    } catch (err) {
+      if (expired()) return
+      sync.textContent='读取失败 · 正在重试'
+      sync.parentElement.classList.add('offline')
+      if (!revision && err.message!=='gone') vacant('读取失败，正在重试。请检查本机服务、CODEX_HOME 目录及读取权限。')
+      byId('coverage').textContent=revision?'当前显示上次快照，记录可能已过期。':'未取得可用快照。'
+    } finally {
+      clearTimeout(timeout)
+      if (!expired()) pending=null
+    }
+  }
+  function choose(id) {
+    session=id
+    pinned=''
+    current=''
+    revision=''
+    byId('coverage').textContent=''
+    vacant('正在读取本机会话…')
+    refresh(true)
+  }
+  if (local) {
+    const ref=/^#codex-([0-9a-f]{16})(?:[/]([0-9a-f]{16}))?$/.exec(location.hash)
+    session=ref?.[1]||''
+    pinned=ref?.[2]||''
+    projectEl.onchange=()=>{project=projectEl.value;choose('')}
+    sessionEl.onchange=()=>choose(sessionEl.value)
+    byId('refresh').onclick=()=>refresh(true)
+    byId('live').onclick=()=>mode(true)
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
+    setInterval(()=>{if(!document.hidden)refresh()},5000)
+    mode(true)
+  } else reset()
 })()
